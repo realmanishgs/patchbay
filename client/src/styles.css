@@ -2,147 +2,314 @@
 @source "../index.html";
 @source "./";
 
+/* Airy dark: true black, soft borderless surfaces, large quiet type, one blue. */
+@theme {
+  --color-canvas: #000000;
+  --color-surface: #161617;
+  --color-hover: #1d1d1f;
+  --color-raised: #2c2c2e;
+  --color-label: #f5f5f7;
+  --color-body: #d2d2d7;
+  --color-secondary: #a1a1a6;
+  --color-tertiary: #86868b;
+  --color-sep: rgb(255 255 255 / 0.1);
+  --color-accent: #2997ff;
+  --color-accent-fill: #0071e3;
+  --color-success: #32d74b;
+  --color-danger: #ff6961;
+}
+
 :root {
   color-scheme: dark;
+  accent-color: var(--color-accent-fill);
 }
 
 html,
 body {
+  height: 100%;
+  overflow: hidden;
   overscroll-behavior: none;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 
 body {
-  background-color: #09090b;
-  /* Native app feel: no text selection or I-beam cursor outside real text fields. */
+  background: var(--color-canvas);
+  color: var(--color-label);
+  caret-color: var(--color-accent);
   -webkit-user-select: none;
   user-select: none;
   cursor: default;
 }
-
+::selection {
+  background: rgb(10 132 255 / 0.4);
+}
 input,
 textarea,
 [contenteditable="true"] {
   -webkit-user-select: text;
   user-select: text;
-  cursor: text;
 }
-
-label,
-h1,
-h2,
-h3 {
+button {
   cursor: default;
 }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+:focus-visible {
+  outline: 3px solid rgb(10 132 255 / 0.75);
+  outline-offset: 1px;
+}
+.icon {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+}
 
-/* macOS overlay title bar: keep content clear of the floating traffic lights. */
-html[data-platform="mac"] #app {
+/* ---------- shell ---------- */
+#app {
+  height: 100%;
+}
+.content {
+  @apply h-full overflow-y-auto;
+}
+/* Frosted only here: content scrolls underneath the bar. */
+.topbar {
+  @apply sticky top-0 z-20 border-b border-white/[0.06] bg-black/70;
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+.topbar-inner {
+  @apply mx-auto flex h-13 max-w-6xl items-center gap-4 px-8;
+}
+.wordmark {
+  @apply text-[15px] font-semibold tracking-tight;
+}
+.tabs {
+  @apply mx-auto flex items-center gap-1;
+}
+.tabs button {
+  @apply rounded-full px-3.5 py-1 text-[13px] text-secondary transition-colors hover:text-label;
+}
+.tabs button[aria-current="page"] {
+  @apply bg-white/10 text-label;
+}
+.badge {
+  @apply ml-1.5 inline-block min-w-4 rounded-full bg-[#d70015] px-1 text-center text-[10px] font-semibold leading-4 text-white tabular-nums;
+}
+.search {
+  @apply flex w-44 items-center gap-2 rounded-full bg-white/[0.08] px-3 py-1 text-[13px] text-tertiary focus-within:bg-white/[0.12] focus-within:ring-2 focus-within:ring-accent-fill;
+}
+.search input {
+  @apply w-full min-w-0 bg-transparent text-label placeholder-tertiary outline-none;
+}
+.page {
+  @apply mx-auto max-w-6xl px-8 pb-10;
+}
+.headline {
+  @apply pb-8 pt-12 text-[34px] font-semibold leading-tight tracking-tight;
+  text-wrap: balance;
+}
+.headline #subtitle {
+  @apply text-tertiary;
+}
+.foot {
+  @apply mt-16 flex flex-wrap items-center justify-center gap-3 text-xs text-tertiary;
+}
+/* macOS overlay title bar: keep the bar clear of the floating traffic lights. */
+html[data-platform="mac"] .topbar {
   padding-top: 1.75rem;
 }
 
-/* Soft ambient glow behind the whole app; fixed so it costs nothing on scroll. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(60rem 28rem at 15% -10%, rgb(124 58 237 / 0.14), transparent 70%),
-    radial-gradient(40rem 24rem at 100% 0%, rgb(56 189 248 / 0.07), transparent 70%);
+/* ---------- controls ---------- */
+.field {
+  @apply rounded-xl border border-transparent bg-white/[0.07] px-3.5 py-2 text-[13px] text-label placeholder-tertiary focus:border-accent-fill focus:outline-none;
 }
-
-.logo-dot {
-  @apply h-2.5 w-2.5 rounded-full bg-violet-400;
-  box-shadow: 0 0 14px 2px rgb(167 139 250 / 0.6);
+.select {
+  @apply rounded-full bg-transparent px-2.5 py-1 text-[13px] text-secondary hover:text-label;
 }
-
-.search {
-  @apply rounded-full border border-white/10 bg-white/[0.03] px-4 py-1.5 text-sm text-zinc-100 placeholder-zinc-600 transition focus:border-violet-400/60 focus:bg-white/[0.05] focus:outline-none;
+.select option {
+  background: #1d1d1f;
+  color: #f5f5f7;
 }
-
-.ghost-btn {
-  @apply rounded-full px-3 py-1.5 text-xs text-zinc-400 transition hover:bg-white/5 hover:text-zinc-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50;
+.chips {
+  @apply flex flex-wrap gap-1;
 }
-
-.chip {
-  @apply rounded-full border border-transparent px-3 py-1 text-xs text-zinc-500 transition hover:text-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500;
+.chips button {
+  @apply rounded-full px-4 py-1.5 text-[13px] text-body transition-colors hover:bg-white/[0.08];
 }
-.chip[aria-pressed="true"] {
-  @apply border-white/10 bg-white/[0.07] text-zinc-100;
+.chips button[aria-pressed="true"] {
+  @apply bg-label font-medium text-black;
 }
-
-.mini-select {
-  @apply cursor-pointer rounded-full border-none bg-transparent px-2 py-1 text-xs text-zinc-500 transition hover:text-zinc-200 focus:outline-none;
+.pill {
+  @apply inline-flex min-w-18 items-center justify-center rounded-full bg-accent-fill px-4 py-1.5 text-[13px] text-white transition-colors hover:bg-[#0068d1] active:bg-[#005bb8] disabled:opacity-50;
 }
-.mini-select option {
-  background: #18181b;
-  color: #e4e4e7;
+/* An update outranks a first install, so it is the inverted button. */
+.pill-filled {
+  @apply bg-label font-medium text-black hover:bg-white active:bg-body;
 }
-
-.card {
-  @apply cursor-pointer rounded-2xl border border-white/[0.06] bg-white/[0.025] p-4 transition duration-200 hover:-translate-y-0.5 hover:border-violet-400/30 hover:bg-white/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500;
+.pill-on-brand {
+  @apply bg-white font-medium text-black hover:bg-white/90;
 }
-
-.status-dot {
-  @apply mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full;
+.link-btn {
+  @apply rounded-full px-2.5 py-1 text-[13px] text-accent hover:underline disabled:opacity-50;
 }
-
+.icon-btn {
+  @apply grid h-8 w-8 place-items-center rounded-full bg-raised text-secondary hover:text-label;
+}
 .tag {
-  @apply rounded-full bg-white/[0.05] px-2.5 py-0.5 text-[11px] text-zinc-400;
+  @apply rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[11px] text-secondary;
+}
+.tag-btn {
+  @apply inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-[13px] text-label hover:bg-white/[0.16];
+}
+.btn {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-2 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-40;
+}
+.btn-primary {
+  @apply bg-accent-fill text-white hover:bg-[#0068d1];
+}
+.btn-ghost {
+  @apply bg-white/10 text-label hover:bg-white/[0.16];
+}
+.danger-btn {
+  @apply bg-[#d70015] text-white hover:bg-[#bd0013];
+}
+.meter {
+  @apply h-1 overflow-hidden rounded-full bg-white/10;
+}
+.meter div {
+  @apply h-full rounded-full bg-accent;
 }
 
-.drawer {
-  @apply fixed inset-y-0 right-0 z-50 w-full max-w-md overflow-y-auto border-l border-white/[0.06] bg-zinc-950 p-6 shadow-2xl;
-  animation: slide-in 160ms ease-out;
+/* ---------- surfaces ---------- */
+.panel {
+  @apply rounded-2xl bg-surface;
 }
-html[data-platform="mac"] .drawer {
-  padding-top: 2.75rem;
+.group-title {
+  @apply mb-4 text-xl font-semibold tracking-tight;
+}
+.group-note {
+  @apply px-1 text-xs leading-relaxed text-tertiary;
+}
+.group-list {
+  @apply overflow-hidden rounded-2xl bg-surface;
+}
+.group-list > * + * {
+  @apply border-t border-sep;
+}
+.row {
+  @apply flex items-center gap-4 px-6 py-4;
+}
+.fact {
+  @apply flex justify-between gap-4 py-3 text-[13px];
+}
+.fact dt {
+  @apply text-tertiary;
+}
+.fact dd {
+  @apply min-w-0 text-right;
+}
+.detail .group-list {
+  @apply rounded-none bg-transparent;
 }
 
+/* ---------- discover ---------- */
+.card-grid {
+  @apply grid gap-4;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+}
+.card {
+  @apply flex flex-col rounded-[22px] bg-surface p-6;
+  transition:
+    background-color 200ms,
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.card:hover {
+  @apply bg-hover;
+  transform: translateY(-2px);
+}
+.card-title {
+  @apply truncate text-xl font-semibold tracking-tight;
+}
+.dot {
+  @apply h-2 w-2 shrink-0 rounded-full;
+}
+.dot-synth {
+  background: #8e8cff;
+}
+.dot-effect {
+  background: #40c8e0;
+}
+.dot-sampler {
+  background: #ff9f0a;
+}
+.dot-daw {
+  background: #32d74b;
+}
+.dot-utility {
+  background: #98989d;
+}
+.skeleton {
+  @apply h-48 animate-pulse rounded-[22px] bg-surface;
+}
+
+/* ---------- brands ---------- */
+.brand-hero {
+  @apply flex min-h-72 flex-col items-center justify-center gap-5 rounded-[28px] p-10 text-center;
+  background: radial-gradient(120% 140% at 50% 0%, #3b2a86 0%, #17102f 55%, #0c0a14 100%);
+}
+.brand-wordmark {
+  @apply text-7xl font-semibold tracking-[-0.03em] text-white;
+}
+.brand-grid {
+  @apply grid gap-3;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.brand-row {
+  @apply flex w-full items-center gap-3 rounded-2xl bg-surface px-5 py-4 text-sm transition-colors hover:bg-hover;
+}
+
+/* ---------- overlays ---------- */
+.scrim {
+  @apply fixed inset-0 z-40 bg-black/70;
+}
+.sheet {
+  @apply rounded-[22px] bg-surface p-7 shadow-2xl;
+}
+.detail {
+  @apply fixed inset-x-6 bottom-0 top-10 z-50 mx-auto max-w-2xl overflow-y-auto rounded-t-[28px] bg-surface px-8 pb-12 pt-6 shadow-2xl;
+  animation: rise 360ms cubic-bezier(0.16, 1, 0.3, 1);
+}
 .preview-box {
-  @apply flex h-32 w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-white/10 text-sm text-zinc-400 transition;
+  @apply flex h-36 w-full flex-col items-center justify-center gap-1 rounded-2xl bg-black/40 text-[13px] text-accent hover:bg-black/60;
+}
+.drop {
+  @apply flex flex-col items-center rounded-[22px] bg-surface px-6 py-8 text-center outline outline-1 outline-transparent -outline-offset-1;
+}
+.drop-active {
+  @apply bg-accent-fill/10 outline-accent;
+}
+.toast-host {
+  @apply pointer-events-none fixed inset-x-0 bottom-6 z-[70] flex justify-center px-4;
+}
+.toast {
+  @apply max-w-xl rounded-full bg-raised px-5 py-2.5 text-[13px] shadow-xl;
+}
+.toast-error {
+  @apply text-danger;
 }
 
-@keyframes slide-in {
+@keyframes rise {
   from {
-    transform: translateX(1.5rem);
-    opacity: 0;
+    transform: translateY(2.5rem);
+    opacity: 0.3;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .drawer {
-    animation: none;
+  *,
+  .detail {
+    animation: none !important;
+    transition: none !important;
   }
-  .card {
-    transition: none;
-  }
-}
-
-.drop {
-  @apply flex flex-col items-center rounded-2xl border border-dashed border-white/10 px-6 py-8 text-center transition;
-}
-.drop-active {
-  @apply border-violet-400/60 bg-violet-500/5;
-}
-
-.row {
-  @apply flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3;
-}
-
-.danger-btn {
-  @apply bg-red-600 text-white hover:bg-red-500;
-}
-
-.btn {
-  @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:cursor-not-allowed disabled:opacity-50;
-}
-.btn-primary {
-  @apply bg-violet-600 text-white hover:bg-violet-500;
-}
-.btn-ghost {
-  @apply border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800;
-}
-.field {
-  @apply rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:outline-none;
 }

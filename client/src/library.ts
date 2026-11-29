@@ -69,18 +69,18 @@ export function closeDialog(): boolean {
 
 function rowHtml(item: LibraryItem): string {
   const source = item.managed_id
-    ? `<span class="tag text-violet-300">Patchbay</span>`
+    ? `<span class="tag !text-accent">Patchbay</span>`
     : "";
   return `<li class="row">
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-2">
-        <span class="truncate text-sm font-medium text-zinc-100">${esc(item.name)}</span>
-        <span class="tag uppercase">${esc(item.format)}</span>${source}
+        <span class="truncate text-sm font-medium text-label">${esc(item.name)}</span>
+        <span class="tag">${esc(item.format.toUpperCase())}</span>${source}
       </div>
-      <p class="mt-0.5 truncate font-mono text-[11px] text-zinc-600" title="${esc(item.path)}">${esc(item.path)}</p>
+      <p class="mt-0.5 truncate text-[11px] text-tertiary" title="${esc(item.path)}">${esc(item.path)}</p>
     </div>
-    <span class="shrink-0 text-xs tabular-nums text-zinc-500">${fmtBytes(item.size)}</span>
-    <button class="ghost-btn shrink-0 text-red-300 hover:text-red-200" data-lib="remove" data-path="${esc(item.path)}">Remove…</button>
+    <span class="shrink-0 text-xs tabular-nums text-secondary">${fmtBytes(item.size)}</span>
+    <button class="link-btn shrink-0 !text-danger" data-lib="remove" data-path="${esc(item.path)}">Remove…</button>
   </li>`;
 }
 
@@ -88,10 +88,10 @@ function importSummary(): string {
   if (!lastImport) return "";
   const lines: string[] = [];
   if (lastImport.imported.length) {
-    lines.push(`<p class="text-emerald-300">Added ${lastImport.imported.length} plugin${lastImport.imported.length === 1 ? "" : "s"}.</p>`);
+    lines.push(`<p class="text-success">Added ${lastImport.imported.length} plugin${lastImport.imported.length === 1 ? "" : "s"}.</p>`);
   }
   for (const s of lastImport.skipped) {
-    lines.push(`<p class="truncate text-zinc-500" title="${esc(s.path)}">Skipped ${esc(s.path)} — ${esc(s.reason)}</p>`);
+    lines.push(`<p class="truncate text-secondary" title="${esc(s.path)}">Skipped ${esc(s.path)} — ${esc(s.reason)}</p>`);
   }
   return `<div class="mt-3 space-y-1 text-xs">${lines.join("")}</div>`;
 }
@@ -107,31 +107,31 @@ function render(): void {
   const folder = ctx.vst2Folder();
   el.innerHTML = `
     <section class="drop ${dragging ? "drop-active" : ""}" id="lib-drop">
-      <p class="text-sm text-zinc-300">Drop plugins or folders here</p>
-      <p class="mt-1 text-xs text-zinc-600">.dll (VST2) · .vst3 · .clap · .component — copied, never moved</p>
-      <div class="mt-4 flex w-full max-w-md gap-2">
-        <input id="lib-path" class="search min-w-0 flex-1" spellcheck="false" autocomplete="off"
+      <p class="text-sm text-body">Drop plugins or folders here</p>
+      <p class="mt-0.5 text-xs text-tertiary">.dll (VST2) · .vst3 · .clap · .component — copied, never moved</p>
+      <div class="mt-3 flex w-full max-w-md gap-2">
+        <input id="lib-path" class="field min-w-0 flex-1" spellcheck="false" autocomplete="off"
           placeholder="…or paste a full path" />
-        <button class="ghost-btn" data-lib="add-path">Add</button>
+        <button class="link-btn" data-lib="add-path">Add</button>
       </div>
       ${importSummary()}
-      ${folder ? `<p class="mt-4 max-w-md text-center text-[11px] leading-relaxed text-zinc-600">VST2 .dll files are gathered in
-        <span class="font-mono text-zinc-500">${esc(folder)}</span>.
+      ${folder ? `<p class="mt-3 max-w-md text-center text-[11px] leading-relaxed text-tertiary">VST2 .dll files are gathered in
+        <span class="text-secondary">${esc(folder)}</span>.
         Add that folder to your DAW's plugin scan paths.
-        <button class="underline hover:text-zinc-300" data-lib="copy" data-text="${esc(folder)}">Copy path</button></p>` : ""}
+        <button class="underline hover:text-body" data-lib="copy" data-text="${esc(folder)}">Copy path</button></p>` : ""}
     </section>
 
-    <div class="mt-8 flex items-center justify-between">
-      <p class="text-xs text-zinc-500">${loading ? "Scanning…" : `${shown.length} of ${all.length} plugins · ${fmtBytes(total)} on disk`}</p>
-      <button class="ghost-btn" data-lib="rescan" ${loading ? "disabled" : ""}>Rescan</button>
+    <div class="mt-6 flex items-center justify-between">
+      <p class="text-xs text-secondary">${loading ? "Scanning…" : `${shown.length} of ${all.length} plugins · ${fmtBytes(total)} on disk`}</p>
+      <button class="link-btn" data-lib="rescan" ${loading ? "disabled" : ""}>Rescan</button>
     </div>
-    <ul class="mt-3 space-y-2">
+    <ul class="group-list mt-2">
       ${
         items === null
           ? ""
           : shown.length
             ? shown.map(rowHtml).join("")
-            : `<li class="py-12 text-center text-sm text-zinc-600">No plugins found.</li>`
+            : `<li class="py-12 text-center text-sm text-tertiary">No plugins found.</li>`
       }
     </ul>`;
 }
@@ -140,54 +140,54 @@ function render(): void {
 
 function leftoverRow(l: { path: string; kind: string; size: number }, picked: Set<string>): string {
   const label = l.kind === "content" ? "Presets / content" : "Settings & data";
-  return `<label class="flex cursor-pointer items-start gap-3 rounded-lg border border-white/5 p-3">
-    <input type="checkbox" class="mt-1 accent-violet-500" data-lib="pick" data-path="${esc(l.path)}" ${picked.has(l.path) ? "checked" : ""} />
+  return `<label class="flex cursor-pointer items-start gap-3 rounded-lg border border-sep p-3">
+    <input type="checkbox" class="mt-1 " data-lib="pick" data-path="${esc(l.path)}" ${picked.has(l.path) ? "checked" : ""} />
     <span class="min-w-0 flex-1">
-      <span class="flex justify-between gap-2 text-sm text-zinc-200"><span>${label}</span><span class="text-xs text-zinc-500">${fmtBytes(l.size)}</span></span>
-      <span class="mt-0.5 block break-all font-mono text-[11px] text-zinc-600">${esc(l.path)}</span>
+      <span class="flex justify-between gap-2 text-sm text-label"><span>${label}</span><span class="text-xs text-secondary">${fmtBytes(l.size)}</span></span>
+      <span class="mt-0.5 block break-all text-[11px] text-tertiary">${esc(l.path)}</span>
     </span>
   </label>`;
 }
 
 function shell(inner: string): string {
-  return `<div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4">
-    <div role="dialog" aria-modal="true" class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950 p-6 shadow-2xl">${inner}</div>
+  return `<div class="scrim !z-[60] flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" class="max-h-[90vh] w-full max-w-lg overflow-y-auto sheet">${inner}</div>
   </div>`;
 }
 
 function inspectHtml(d: Extract<Dialog, { step: "inspect" }>): string {
   if (d.error) {
     return shell(`<h2 class="text-base font-semibold">Remove plugin</h2>
-      <p class="mt-3 text-sm text-red-300">${esc(d.error)}</p>
+      <p class="mt-3 text-sm text-danger">${esc(d.error)}</p>
       <div class="mt-5 flex justify-end"><button class="btn btn-ghost" data-lib="cancel">Close</button></div>`);
   }
   if (!d.inspection) {
     return shell(`<h2 class="text-base font-semibold">Remove plugin</h2>
-      <p class="mt-3 animate-pulse text-sm text-zinc-500">Looking for related files…</p>`);
+      <p class="mt-3 animate-pulse text-sm text-secondary">Looking for related files…</p>`);
   }
   const { item, leftovers, vendor_uninstallers } = d.inspection;
   const vendor = vendor_uninstallers.length
-    ? `<div class="mt-5 rounded-xl border border-violet-400/20 bg-violet-500/5 p-4">
-        <p class="text-sm text-zinc-200">This plugin came with its own uninstaller.</p>
-        <p class="mt-1 text-xs text-zinc-500">Using it is the cleanest option: it also removes registry entries Patchbay cannot touch.</p>
+    ? `<div class="mt-5 rounded-xl border border-sep bg-raised p-4">
+        <p class="text-sm text-label">This plugin came with its own uninstaller.</p>
+        <p class="mt-1 text-xs text-secondary">Using it is the cleanest option: it also removes registry entries Patchbay cannot touch.</p>
         ${vendor_uninstallers
           .map(
             (v) => `<button class="btn btn-ghost mt-3 w-full justify-between" data-lib="vendor" data-name="${esc(v.display_name)}" data-path="${esc(item.path)}">
-              <span class="truncate">${esc(v.display_name)}</span><span class="text-xs text-zinc-500">Run uninstaller</span></button>`,
+              <span class="truncate">${esc(v.display_name)}</span><span class="text-xs text-secondary">Run uninstaller</span></button>`,
           )
           .join("")}
       </div>`
     : "";
   const related = leftovers.length
-    ? `<h3 class="mt-6 text-xs font-semibold uppercase tracking-wide text-zinc-500">Related data found</h3>
-       <p class="mt-1 text-xs text-zinc-600">Matched by folder name. Presets and content are left unticked because they may hold your own work.</p>
+    ? `<h3 class="mt-6 text-[13px] font-semibold text-secondary">Related data found</h3>
+       <p class="mt-0.5 text-xs text-tertiary">Matched by folder name. Presets and content are left unticked because they may hold your own work.</p>
        <div class="mt-3 space-y-2">${leftovers.map((l) => leftoverRow(l, d.picked)).join("")}</div>`
-    : `<p class="mt-6 text-xs text-zinc-600">No separate settings or content folders were found for this plugin.</p>`;
+    : `<p class="mt-6 text-xs text-tertiary">No separate settings or content folders were found for this plugin.</p>`;
   return shell(`
     <h2 class="text-base font-semibold">Remove ${esc(item.name)}</h2>
-    <div class="mt-4 rounded-lg border border-white/5 p-3">
-      <div class="flex justify-between gap-2 text-sm text-zinc-200"><span>Plugin file <span class="tag uppercase">${esc(item.format)}</span></span><span class="text-xs text-zinc-500">${fmtBytes(item.size)}</span></div>
-      <p class="mt-0.5 break-all font-mono text-[11px] text-zinc-600">${esc(item.path)}</p>
+    <div class="mt-4 rounded-lg border border-sep p-3">
+      <div class="flex justify-between gap-2 text-sm text-label"><span>Plugin file <span class="tag">${esc(item.format.toUpperCase())}</span></span><span class="text-xs text-secondary">${fmtBytes(item.size)}</span></div>
+      <p class="mt-0.5 break-all text-[11px] text-tertiary">${esc(item.path)}</p>
     </div>
     ${vendor}
     ${related}
@@ -202,20 +202,20 @@ function confirmHtml(d: Extract<Dialog, { step: "confirm" }>): string {
   const chosen = leftovers.filter((l) => d.picked.has(l.path));
   const total = item.size + chosen.reduce((s, l) => s + l.size, 0);
   const list = [item.path, ...chosen.map((l) => l.path)]
-    .map((p) => `<li class="break-all font-mono text-[11px] text-zinc-400">${esc(p)}</li>`)
+    .map((p) => `<li class="break-all text-[11px] text-secondary">${esc(p)}</li>`)
     .join("");
   return shell(`
     <div class="rounded-xl border border-red-500/30 bg-red-500/10 p-4">
-      <h2 class="text-base font-semibold text-red-200">Permanently delete ${1 + chosen.length} item${chosen.length ? "s" : ""}?</h2>
+      <h2 class="text-base font-semibold text-danger">Permanently delete ${1 + chosen.length} item${chosen.length ? "s" : ""}?</h2>
       <p class="mt-2 text-sm text-red-100/80">This frees ${fmtBytes(total)}. Files are deleted immediately — they do <strong>not</strong> go to the Recycle Bin and cannot be recovered.</p>
     </div>
     <ul class="mt-4 space-y-1.5">${list}</ul>
-    <ul class="mt-4 list-disc space-y-1 pl-5 text-xs text-zinc-500">
+    <ul class="mt-4 list-disc space-y-1 pl-5 text-xs text-secondary">
       <li>Close your DAW first. A plugin that is loaded cannot be deleted.</li>
       <li>Projects that use this plugin will report it as missing.</li>
       <li>Windows may ask for administrator permission for protected folders.</li>
     </ul>
-    <label class="mt-5 flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
+    <label class="mt-5 flex cursor-pointer items-center gap-2 text-sm text-body">
       <input type="checkbox" class="accent-red-500" data-lib="understood" ${d.understood ? "checked" : ""} ${d.busy ? "disabled" : ""} />
       I understand this cannot be undone
     </label>
@@ -229,13 +229,13 @@ function resultHtml(d: Extract<Dialog, { step: "result" }>): string {
   const { report } = d;
   const failed = report.failed
     .map(
-      (f) => `<li class="text-xs text-red-300"><span class="break-all font-mono">${esc(f.path)}</span><br />${esc(f.error)}</li>`,
+      (f) => `<li class="text-xs text-danger"><span class="break-all font-mono">${esc(f.path)}</span><br />${esc(f.error)}</li>`,
     )
     .join("");
   return shell(`
     <h2 class="text-base font-semibold">${esc(d.name)}</h2>
-    <p class="mt-3 text-sm text-zinc-300">${report.removed.length} item${report.removed.length === 1 ? "" : "s"} removed · ${fmtBytes(report.freed)} freed.</p>
-    ${failed ? `<p class="mt-4 text-xs font-semibold uppercase tracking-wide text-red-300">Could not remove</p><ul class="mt-2 space-y-2">${failed}</ul>` : ""}
+    <p class="mt-3 text-sm text-body">${report.removed.length} item${report.removed.length === 1 ? "" : "s"} removed · ${fmtBytes(report.freed)} freed.</p>
+    ${failed ? `<p class="mt-4 text-[13px] font-semibold text-danger">Could not remove</p><ul class="mt-2 space-y-2">${failed}</ul>` : ""}
     <div class="mt-5 flex justify-end"><button class="btn btn-primary" data-lib="cancel">Done</button></div>`);
 }
 

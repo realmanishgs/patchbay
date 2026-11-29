@@ -10,7 +10,11 @@ import {
 import { fuzzyScore } from "./fuzzy";
 import { applyPlatformChrome, installNativeGuards } from "./native";
 import * as library from "./library";
+import { brandsHtml } from "./brands";
+import { icon } from "./icons";
 import { esc, fmtBytes } from "./util";
+
+type Mode = "gallery" | "library" | "brands" | "settings";
 
 interface Toast {
   text: string;
@@ -24,11 +28,11 @@ interface UiState {
   format: string;
   license: string;
   progress: Map<string, Progress>;
-  settingsOpen: boolean;
+  vendor: string | null;
   toast: Toast | null;
   checking: boolean;
   updatingAll: boolean;
-  mode: "gallery" | "library";
+  mode: Mode;
   detailId: string | null;
   preview: { id: string; url: string | null; loading: boolean; error: string | null } | null;
 }
@@ -40,7 +44,7 @@ const state: UiState = {
   format: "all",
   license: "all",
   progress: new Map(),
-  settingsOpen: false,
+  vendor: null,
   toast: null,
   checking: false,
   updatingAll: false,
@@ -89,48 +93,61 @@ const CATEGORIES: [string, string][] = [
   ["utility", "Utilities"],
 ];
 
+const MODES: { id: Mode; label: string; headline: string }[] = [
+  { id: "gallery", label: "Discover", headline: "Free tools for your studio." },
+  { id: "library", label: "Library", headline: "Everything on this computer." },
+  { id: "brands", label: "Brands", headline: "The people who make them." },
+  { id: "settings", label: "Settings", headline: "Make it yours." },
+];
+
 function mountShell(): void {
   $("app").innerHTML = `
-    <div class="mx-auto max-w-5xl px-6 pb-16 pt-8">
-      <header class="flex flex-wrap items-center gap-4">
-        <div class="flex items-center gap-2.5">
-          <span class="logo-dot"></span>
-          <h1 class="text-[15px] font-semibold tracking-tight">Patchbay</h1>
-        </div>
-        <div id="modes" class="flex gap-1"></div>
-        <input id="search" type="search" autocomplete="off" spellcheck="false"
-          placeholder="Search plugins" class="search min-w-0 flex-1 sm:max-w-xs" />
-        <div class="ml-auto flex items-center gap-1">
-          <button class="ghost-btn" data-action="check" id="btn-check">Check now</button>
-          <button class="ghost-btn" data-action="settings">Settings</button>
+    <main class="content">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <span class="wordmark">Patchbay</span>
+          <nav id="modes" class="tabs" aria-label="Sections"></nav>
+          <label class="search">
+            ${icon("search")}
+            <input id="search" type="search" autocomplete="off" spellcheck="false" aria-label="Search" placeholder="Search" />
+          </label>
         </div>
       </header>
-      <div id="banner" class="mt-5 empty:hidden"></div>
-      <div id="gallery-view">
-      <nav class="mt-7 flex flex-wrap items-center gap-1.5">
-        <div id="chips" class="flex flex-wrap gap-1.5"></div>
-        <div class="ml-auto flex items-center gap-1">
-          <select id="f-format" class="mini-select" aria-label="Format">
-            <option value="all">Any format</option>
-            <option value="vst3">VST3</option>
-            <option value="clap">CLAP</option>
-            <option value="au">AU</option>
-          </select>
-          <select id="f-license" class="mini-select" aria-label="License">
-            <option value="all">Any license</option>
-            <option value="open">Open source</option>
-            <option value="commercial">Commercial</option>
-          </select>
+      <div class="page">
+        <h1 class="headline"><span id="title">Discover.</span> <span id="subtitle"></span></h1>
+        <div id="banner" class="mb-6 empty:hidden"></div>
+        <div id="gallery-view">
+          <div class="flex flex-wrap items-center gap-3">
+            <div id="chips" class="chips" role="group" aria-label="Category"></div>
+            <div class="ml-auto flex items-center gap-2">
+              <select id="f-format" class="select" aria-label="Format">
+                <option value="all">Any format</option>
+                <option value="vst3">VST3</option>
+                <option value="clap">CLAP</option>
+                <option value="au">AU</option>
+              </select>
+              <select id="f-license" class="select" aria-label="License">
+                <option value="all">Any license</option>
+                <option value="open">Open source</option>
+                <option value="commercial">Commercial</option>
+              </select>
+            </div>
+          </div>
+          <div id="brand-filter" class="mt-4 empty:hidden"></div>
+          <div id="grid" class="card-grid mt-6"></div>
         </div>
-      </nav>
-      <main id="grid" class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></main>
-      <footer id="status" class="mt-8 text-center text-xs text-zinc-600"></footer>
+        <section id="library-view" hidden></section>
+        <section id="brands-view" hidden></section>
+        <section id="settings-view" hidden></section>
+        <footer class="foot">
+          <p id="status"></p>
+          <button class="link-btn" data-action="check" id="btn-check"><span id="check-label">Check for updates</span></button>
+        </footer>
       </div>
-      <section id="library-view" class="mt-7" hidden></section>
-    </div>
+    </main>
+    <div id="toast" class="toast-host" aria-live="polite"></div>
     <div id="confirm"></div>
-    <div id="drawer"></div>
-    <div id="modal"></div>`;
+    <div id="drawer"></div>`;
   renderChips();
   renderModes();
 
@@ -141,6 +158,11 @@ function mountShell(): void {
       return;
     }
     state.query = value;
+    // Searching from Brands or Settings jumps to the results.
+    if (state.mode !== "gallery") {
+      setMode("gallery");
+      (e.target as HTMLInputElement).value = value;
+    }
     renderGrid();
   });
   const filters = [
@@ -156,38 +178,42 @@ function mountShell(): void {
 }
 
 function renderModes(): void {
-  const modes: [UiState["mode"], string][] = [
-    ["gallery", "Gallery"],
-    ["library", "Library"],
-  ];
-  $("modes").innerHTML = modes
-    .map(
-      ([value, label]) =>
-        `<button class="chip" data-action="mode" data-value="${value}" aria-pressed="${state.mode === value}">${label}</button>`,
-    )
-    .join("");
+  const updates = state.view?.updates.length ?? 0;
+  $("modes").innerHTML = MODES.map((m) => {
+    const badge =
+      m.id === "gallery" && updates ? `<span class="badge" title="Updates available">${updates}</span>` : "";
+    return `<button data-action="mode" data-value="${m.id}" ${state.mode === m.id ? 'aria-current="page"' : ""}>${m.label}${badge}</button>`;
+  }).join("");
+  const current = MODES.find((m) => m.id === state.mode);
+  $("title").textContent = `${current?.label}.`;
+  $("subtitle").textContent = current?.headline ?? "";
 }
 
-function setMode(mode: UiState["mode"]): void {
+function setMode(mode: Mode): void {
   if (state.mode === mode) return;
   state.mode = mode;
   if (state.detailId) closeDetail();
   renderModes();
-  $("gallery-view").hidden = mode !== "gallery";
-  $("library-view").hidden = mode !== "library";
+  renderBanner();
+  for (const m of MODES) $(`${m.id}-view`).hidden = m.id !== mode;
   const search = $<HTMLInputElement>("search");
-  search.placeholder = mode === "library" ? "Filter installed plugins" : "Search plugins";
+  search.placeholder = mode === "library" ? "Filter installed" : "Search";
   search.value = mode === "library" ? "" : state.query;
   if (mode === "library") {
     library.setQuery("");
     library.ensureLoaded();
+  } else if (mode === "brands") {
+    renderBrands();
+  } else if (mode === "settings") {
+    renderSettings();
   }
+  document.querySelector(".content")?.scrollTo(0, 0);
 }
 
 function renderChips(): void {
   $("chips").innerHTML = CATEGORIES.map(
     ([value, label]) =>
-      `<button class="chip" data-action="category" data-value="${value}" aria-pressed="${state.category === value}">${esc(label)}</button>`,
+      `<button data-action="category" data-value="${value}" aria-pressed="${state.category === value}">${esc(label)}</button>`,
   ).join("");
 }
 
@@ -201,6 +227,7 @@ function visiblePlugins(view: GalleryView): PluginEntry[] {
   const q = state.query.trim();
   const scored = view.catalog.plugins
     .filter((p) => state.category === "all" || p.category === state.category)
+    .filter((p) => !state.vendor || p.vendor === state.vendor)
     .filter((p) => state.format === "all" || p.formats.includes(state.format))
     .filter((p) => state.license === "all" || (state.license === "open") === p.open_source)
     .map((p) => ({
@@ -235,10 +262,10 @@ function progressHtml(p: Progress): string {
     : fmtBytes(p.received);
   const bar =
     pct === null
-      ? `<div class="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800"><div class="h-full w-1/3 animate-pulse rounded-full bg-violet-500"></div></div>`
-      : `<div class="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800"><div class="h-full rounded-full bg-violet-500" style="width:${pct.toFixed(1)}%"></div></div>`;
-  return `<div class="space-y-1.5">
-    <div class="flex justify-between text-xs text-zinc-400"><span>${label}</span><span>${bytes}</span></div>
+      ? `<div class="meter"><div class="w-1/3 animate-pulse"></div></div>`
+      : `<div class="meter"><div style="width:${pct.toFixed(1)}%"></div></div>`;
+  return `<div class="w-36 space-y-1">
+    <div class="text-right text-[11px] tabular-nums text-secondary" title="${bytes}">${label}${pct === null ? "" : ` ${pct.toFixed(0)}%`}</div>
     ${bar}
   </div>`;
 }
@@ -247,15 +274,15 @@ function actionHtml(p: PluginEntry, view: GalleryView, inst: InstalledPlugin | u
   const progress = state.progress.get(p.id);
   if (progress) return progressHtml(progress);
   if (!p.assets[platformKey()]) {
-    return `<span class="text-xs text-zinc-600">No build for this OS</span>`;
+    return `<span class="text-xs text-tertiary">Not for this OS</span>`;
   }
   if (!inst) {
-    return `<button class="btn btn-primary" data-action="install" data-id="${esc(p.id)}">Install</button>`;
+    return `<button class="pill" data-action="install" data-id="${esc(p.id)}">Install</button>`;
   }
   if (view.updates.includes(p.id)) {
-    return `<button class="btn btn-primary" data-action="install" data-id="${esc(p.id)}">Update</button>`;
+    return `<button class="pill pill-filled" data-action="install" data-id="${esc(p.id)}">Update</button>`;
   }
-  return `<span class="text-xs text-zinc-500">Up to date</span>`;
+  return `<span class="flex items-center gap-1 text-xs text-secondary">${icon("check")}Installed</span>`;
 }
 
 function formatsLabel(p: PluginEntry): string {
@@ -263,30 +290,21 @@ function formatsLabel(p: PluginEntry): string {
 }
 
 function cardHtml(p: PluginEntry, view: GalleryView, installed: Map<string, InstalledPlugin>): string {
-  const inst = installed.get(p.id);
-  const dot = !inst
-    ? ""
-    : view.updates.includes(p.id)
-      ? `<span class="status-dot bg-red-500" title="Update available"></span>`
-      : `<span class="status-dot bg-emerald-500" title="Installed"></span>`;
   return `<article class="card" data-action="open" data-id="${esc(p.id)}" tabindex="0" role="button" aria-label="${esc(p.name)} details">
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h2 class="truncate text-[15px] font-medium text-zinc-100">${esc(p.name)}</h2>
-        <p class="mt-0.5 truncate text-xs text-zinc-500">${esc(p.vendor)} · <span class="capitalize">${esc(p.category)}</span></p>
-      </div>
-      ${dot}
-    </div>
-    <p class="mt-3 line-clamp-2 text-[13px] leading-relaxed text-zinc-400">${esc(p.description ?? "")}</p>
-    <div class="mt-4 flex min-h-8 items-center justify-between gap-3">
-      <span class="truncate font-mono text-[11px] text-zinc-600">${esc(formatsLabel(p))}</span>
-      <div class="shrink-0">${actionHtml(p, view, inst)}</div>
+    <h2 class="card-title">${esc(p.name)}</h2>
+    <p class="mt-1 truncate text-[13px] text-tertiary">${esc(p.vendor)}</p>
+    <p class="mt-3 line-clamp-2 text-sm leading-relaxed text-secondary">${esc(p.description ?? "")}</p>
+    <div class="mt-auto flex min-h-8 items-center justify-between gap-3 pt-5">
+      <span class="flex min-w-0 items-center gap-2 text-xs text-tertiary">
+        <span class="dot dot-${esc(p.category)}"></span><span class="truncate">${esc(formatsLabel(p) || "Standalone")}</span>
+      </span>
+      <span class="shrink-0">${actionHtml(p, view, installed.get(p.id))}</span>
     </div>
   </article>`;
 }
 
 function fact(label: string, value: string): string {
-  return `<div><dt class="text-[11px] uppercase tracking-wider text-zinc-600">${esc(label)}</dt><dd class="mt-0.5 text-sm text-zinc-300">${esc(value)}</dd></div>`;
+  return `<div class="fact"><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
 }
 
 const STRATEGY_LABEL: Record<string, string> = {
@@ -299,12 +317,12 @@ function previewHtml(p: PluginEntry): string {
   if (!p.screenshot) return "";
   const pv = state.preview?.id === p.id ? state.preview : null;
   if (pv?.url) {
-    return `<img src="${esc(pv.url)}" alt="${esc(p.name)} screenshot" class="w-full rounded-xl border border-white/5" decoding="async" />`;
+    return `<img src="${esc(pv.url)}" alt="${esc(p.name)} screenshot" class="w-full rounded-xl" decoding="async" />`;
   }
   if (pv?.loading) return `<div class="preview-box animate-pulse">Loading preview…</div>`;
-  return `<button class="preview-box hover:border-zinc-600" data-action="preview" data-id="${esc(p.id)}">
+  return `<button class="preview-box" data-action="preview" data-id="${esc(p.id)}">
     <span>Load preview image</span>
-    <span class="text-[11px] text-zinc-600">${pv?.error ? esc(pv.error) : "Fetched on demand, never stored"}</span>
+    <span class="text-[11px] font-normal text-tertiary">${pv?.error ? esc(pv.error) : "Fetched on demand, never stored"}</span>
   </button>`;
 }
 
@@ -322,34 +340,33 @@ function detailHtml(p: PluginEntry, view: GalleryView): string {
     .join(", ");
   const published = p.latest.published_at ? new Date(p.latest.published_at).toLocaleDateString() : "—";
   const home = p.homepage
-    ? `<div class="mt-6 flex items-center justify-between gap-3 rounded-xl border border-white/5 px-3 py-2">
-        <span class="truncate font-mono text-xs text-zinc-500">${esc(p.homepage.replace(/^https?:\/\//, ""))}</span>
-        <button class="ghost-btn shrink-0" data-action="copy" data-text="${esc(p.homepage)}">Copy link</button>
+    ? `<div class="group-list mt-3 flex items-center justify-between gap-3 px-3 py-2">
+        <span class="truncate text-xs text-secondary">${esc(p.homepage.replace(/^https?:\/\//, ""))}</span>
+        <button class="link-btn shrink-0" data-action="copy" data-text="${esc(p.homepage)}">Copy link</button>
       </div>`
     : "";
   return `
-    <div class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" data-action="close-detail"></div>
-    <aside role="dialog" aria-modal="true" aria-label="${esc(p.name)}" class="drawer">
-      <div class="flex items-start justify-between gap-4">
-        <div class="min-w-0">
-          <h2 class="truncate text-xl font-semibold tracking-tight">${esc(p.name)}</h2>
-          <p class="mt-1 text-sm text-zinc-500">${esc(p.vendor)}</p>
-        </div>
-        <button class="ghost-btn" data-action="close-detail" aria-label="Close">Close</button>
+    <div class="scrim" data-action="close-detail"></div>
+    <aside role="dialog" aria-modal="true" aria-label="${esc(p.name)}" class="detail">
+      <div class="sticky top-0 z-10 flex h-0 justify-end"><button class="icon-btn" data-action="close-detail" aria-label="Close">${icon("close")}</button></div>
+      <div class="text-center">
+        <h2 class="px-8 text-4xl font-semibold tracking-tight">${esc(p.name)}</h2>
+        <p class="mt-2 text-base text-secondary">${esc(p.vendor)}</p>
+        <div class="mt-5 flex min-h-9 items-center justify-center" id="drawer-action">${actionHtml(p, view, inst)}</div>
       </div>
-      <div class="mt-5 flex min-h-9 items-center gap-3" id="drawer-action">${actionHtml(p, view, inst)}</div>
-      ${tags ? `<div class="mt-5 flex flex-wrap gap-1.5">${tags}</div>` : ""}
-      <div class="mt-5 space-y-3 text-sm leading-relaxed text-zinc-400">${about}</div>
+      <div class="mx-auto mt-8 max-w-lg space-y-4 text-[15px] leading-relaxed text-body">${about}</div>
+      ${tags ? `<div class="mt-5 flex flex-wrap justify-center gap-1.5">${tags}</div>` : ""}
       ${p.screenshot ? `<div class="mt-6" id="drawer-preview">${previewHtml(p)}</div>` : ""}
-      <dl class="mt-7 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-white/5 pt-6">
-        ${fact("Latest", `v${p.latest.version}`)}
-        ${fact("Installed", inst ? `v${inst.installed_version}` : "Not installed")}
+      <h3 class="group-title mt-7">Information</h3>
+      <dl class="group-list">
+        ${fact("Latest version", p.latest.version)}
+        ${fact("Installed version", inst ? inst.installed_version : "Not installed")}
         ${fact("License", `${p.license}${p.open_source ? "" : " (commercial)"}`)}
-        ${fact("Formats", formatsLabel(p) || "—")}
-        ${fact("Platforms", platforms || "—")}
+        ${fact("Formats", formatsLabel(p) || "Standalone")}
+        ${fact("Platforms", platforms || "None")}
         ${fact("Released", published)}
-        ${fact("Install", STRATEGY_LABEL[p.install_strategy] ?? p.install_strategy)}
-        ${p.auth_type !== "none" ? fact("Needs", "Vendor license key") : ""}
+        ${fact("Install method", STRATEGY_LABEL[p.install_strategy] ?? p.install_strategy)}
+        ${p.auth_type !== "none" ? fact("Requires", "Vendor license key") : ""}
       </dl>
       ${home}
     </aside>`;
@@ -425,122 +442,112 @@ async function loadPreview(id: string): Promise<void> {
 
 function renderGrid(): void {
   const grid = $("grid");
-  const status = $("status");
   const view = state.view;
   if (!view) {
-    grid.innerHTML = "";
+    grid.innerHTML = Array.from({ length: 8 }, () => `<div class="skeleton"></div>`).join("");
     return;
   }
   const installed = installedMap(view);
   const plugins = visiblePlugins(view);
   grid.innerHTML = plugins.length
     ? plugins.map((p) => cardHtml(p, view, installed)).join("")
-    : `<p class="col-span-full py-16 text-center text-sm text-zinc-500">No plugins match these filters.</p>`;
-  status.textContent = `${plugins.length} of ${view.catalog.plugins.length} plugins · checked ${fmtTime(view.last_checked)}`;
+    : `<div class="col-span-full py-16 text-center">
+        <p class="text-sm font-semibold">No results</p>
+        <p class="mt-1 text-xs text-secondary">Try a different search, category or format.</p>
+      </div>`;
+  $("brand-filter").innerHTML = state.vendor
+    ? `<button class="tag-btn" data-action="clear-brand" aria-label="Clear brand filter">${esc(state.vendor)} ${icon("close")}</button>`
+    : "";
+  $("status").textContent = `${view.catalog.plugins.length} in catalog. Checked ${fmtTime(view.last_checked)}.`;
 }
 
 function renderBanner(): void {
-  const banner = $("banner");
-  const parts: string[] = [];
   const updates = state.view?.updates.length ?? 0;
-  if (updates > 0) {
-    parts.push(`
-      <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-800 bg-violet-950/40 px-4 py-3">
-        <div class="flex items-center gap-2 text-sm text-violet-100">
-          <span class="h-2 w-2 rounded-full bg-red-500"></span>
-          ${updates} update${updates === 1 ? "" : "s"} available
-        </div>
-        <button class="btn btn-primary" data-action="update-all" ${state.updatingAll ? "disabled" : ""}>
-          Update All (${updates})
+  const onAppViews = state.mode === "gallery" || state.mode === "library";
+  $("banner").innerHTML = updates && onAppViews
+    ? `<div class="panel flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+        <p class="text-sm font-semibold">${updates} update${updates === 1 ? " is" : "s are"} available</p>
+        <button class="pill pill-filled" data-action="update-all" ${state.updatingAll ? "disabled" : ""}>
+          ${state.updatingAll ? "Updating…" : "Update All"}
         </button>
-      </div>`);
-  }
-  if (state.toast) {
-    const color = state.toast.error
-      ? "border-red-900 bg-red-950/50 text-red-200"
-      : "border-zinc-800 bg-zinc-900 text-zinc-200";
-    parts.push(`<div role="status" class="rounded-xl border px-4 py-3 text-sm ${color}">${esc(state.toast.text)}</div>`);
-  }
-  banner.innerHTML = parts.join("");
-  const check = document.getElementById("btn-check") as HTMLButtonElement | null;
-  if (check) {
-    check.disabled = state.checking;
-    check.textContent = state.checking ? "Checking…" : "Check now";
-  }
+      </div>`
+    : "";
+  $("toast").innerHTML = state.toast
+    ? `<div role="status" class="toast ${state.toast.error ? "toast-error" : ""}">${esc(state.toast.text)}</div>`
+    : "";
+  $<HTMLButtonElement>("btn-check").disabled = state.checking;
+  $("check-label").textContent = state.checking ? "Checking…" : "Check for updates";
 }
+
+function renderBrands(): void {
+  $("brands-view").innerHTML = state.view ? brandsHtml(state.view.catalog.plugins) : "";
+}
+
+const FOLDERS: [string, string, keyof GalleryView["paths"]][] = [
+  ["path-vst3", "VST3", "vst3"],
+  ["path-clap", "CLAP", "clap"],
+  ["path-vst2", "VST2 (.dll)", "vst2"],
+  ["path-au", "AU (macOS)", "au"],
+];
 
 function settingsHtml(view: GalleryView): string {
   const vendorRows = view.vendors.length
     ? view.vendors
         .map(
           (v) => `
-          <div class="space-y-2 rounded-lg border border-zinc-800 p-3">
+          <div class="space-y-2 px-4 py-3">
             <div class="flex items-center justify-between text-sm">
-              <span class="font-medium text-zinc-200">${esc(v.label)}</span>
-              <span class="text-xs ${v.configured ? "text-emerald-400" : "text-zinc-500"}">${v.configured ? "Key stored" : "No key"}</span>
+              <span class="font-semibold">${esc(v.label)}</span>
+              <span class="text-xs ${v.configured ? "text-success" : "text-secondary"}">${v.configured ? "Key stored" : "No key"}</span>
             </div>
             <div class="flex gap-2">
               <input type="password" autocomplete="off" data-key-input="${esc(v.key_name)}"
-                placeholder="License key" class="field min-w-0 flex-1" />
-              <button class="btn btn-ghost" data-action="save-key" data-key="${esc(v.key_name)}" data-auth="${esc(v.auth_type)}">Save</button>
-              ${v.configured ? `<button class="btn btn-ghost" data-action="clear-key" data-key="${esc(v.key_name)}">Remove</button>` : ""}
+                aria-label="License key for ${esc(v.label)}" placeholder="License key" class="field min-w-0 flex-1" />
+              <button class="pill" data-action="save-key" data-key="${esc(v.key_name)}" data-auth="${esc(v.auth_type)}">Save</button>
+              ${v.configured ? `<button class="link-btn text-danger" data-action="clear-key" data-key="${esc(v.key_name)}">Remove</button>` : ""}
             </div>
           </div>`,
         )
         .join("")
-    : `<p class="text-sm text-zinc-500">No plugin in the catalog needs a vendor license.</p>`;
+    : `<p class="px-4 py-3 text-sm text-secondary">No plugin in the catalog needs a license key yet.</p>`;
 
   return `
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="settings-title"
-        class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl">
-        <div class="mb-4 flex items-center justify-between">
-          <h2 id="settings-title" class="text-base font-semibold">Settings</h2>
-          <button class="btn btn-ghost" data-action="close-settings" aria-label="Close">✕</button>
-        </div>
-
-        <section class="space-y-3">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Install folders</h3>
-          <p class="text-xs text-zinc-500">Leave a field empty to use the system default. Changing a folder does not move existing plugins.</p>
-          <label class="block space-y-1 text-sm"><span class="text-zinc-400">VST3</span>
-            <input id="path-vst3" class="field w-full" value="${esc(view.paths.vst3)}" spellcheck="false" /></label>
-          <label class="block space-y-1 text-sm"><span class="text-zinc-400">CLAP</span>
-            <input id="path-clap" class="field w-full" value="${esc(view.paths.clap)}" spellcheck="false" /></label>
-          <label class="block space-y-1 text-sm"><span class="text-zinc-400">VST2 (.dll) — where imported plugins are gathered</span>
-            <input id="path-vst2" class="field w-full" value="${esc(view.paths.vst2)}" spellcheck="false" /></label>
-          <label class="block space-y-1 text-sm"><span class="text-zinc-400">AU (macOS)</span>
-            <input id="path-au" class="field w-full" value="${esc(view.paths.au)}" spellcheck="false" /></label>
-          <div class="flex justify-end"><button class="btn btn-primary" data-action="save-paths">Save folders</button></div>
-        </section>
-
-        <section class="mt-6 space-y-3">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Vendor licenses</h3>
-          <p class="text-xs text-zinc-500">Keys are stored in your OS keychain and exchanged with the vendor for short-lived download links.</p>
-          ${vendorRows}
-        </section>
+    <div>
+      <h2 class="group-title">Install folders</h2>
+      <div class="group-list">
+        ${FOLDERS.map(
+          ([id, label, key]) => `<label class="flex items-center gap-4 px-4 py-2.5 text-sm">
+            <span class="w-24 shrink-0">${label}</span>
+            <input id="${id}" class="field min-w-0 flex-1" value="${esc(view.paths[key])}" spellcheck="false" />
+          </label>`,
+        ).join("")}
       </div>
+      <div class="mt-2 flex items-start justify-between gap-4">
+        <p class="group-note">Leave a field empty for the system default. Changing a folder doesn’t move existing plugins. Imported .dll files go to the VST2 folder.</p>
+        <button class="pill pill-filled shrink-0" data-action="save-paths">Save</button>
+      </div>
+
+      <h2 class="group-title mt-8">Vendor licenses</h2>
+      <div class="group-list">${vendorRows}</div>
+      <p class="group-note mt-2">Keys are stored in your system keychain and exchanged with the vendor for short-lived download links.</p>
     </div>`;
 }
 
-function renderModal(): void {
-  const modal = $("modal");
-  if (!state.settingsOpen || !state.view) {
-    modal.innerHTML = "";
-    return;
-  }
-  modal.innerHTML = settingsHtml(state.view);
+function renderSettings(): void {
+  $("settings-view").innerHTML = state.view ? settingsHtml(state.view) : "";
 }
 
-function renderAll(refreshModal: boolean): void {
+/** `resetForms` rebuilds Settings; background refreshes leave it so typed text survives. */
+function renderAll(resetForms: boolean): void {
+  renderModes();
   renderBanner();
   renderGrid();
   if (state.detailId) {
     if (findPlugin(state.detailId)) renderDetailAction();
     else closeDetail();
   }
-  // Re-rendering the Settings dialog discards whatever the user has typed, so background
-  // refreshes leave it alone; only actions that change its contents ask for a refresh.
-  if (refreshModal) renderModal();
+  if (state.mode === "brands") renderBrands();
+  if (state.mode === "settings" && (resetForms || !$("settings-view").childElementCount)) renderSettings();
 }
 
 /* ---------- actions ---------- */
@@ -658,7 +665,19 @@ function bindEvents(): void {
     if (!el) return;
     switch (el.dataset.action) {
       case "mode":
-        setMode(el.dataset.value === "library" ? "library" : "gallery");
+        setMode((el.dataset.value ?? "gallery") as Mode);
+        break;
+      case "brand":
+        state.vendor = el.dataset.value ?? null;
+        state.category = "all";
+        state.query = "";
+        renderChips();
+        setMode("gallery");
+        renderGrid();
+        break;
+      case "clear-brand":
+        state.vendor = null;
+        renderGrid();
         break;
       case "open":
         openDetail(el.dataset.id ?? "");
@@ -689,14 +708,6 @@ function bindEvents(): void {
       case "check":
         void checkNow();
         break;
-      case "settings":
-        state.settingsOpen = true;
-        renderModal();
-        break;
-      case "close-settings":
-        state.settingsOpen = false;
-        renderModal();
-        break;
       case "save-paths":
         void savePaths();
         break;
@@ -712,10 +723,7 @@ function bindEvents(): void {
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") {
       if (library.closeDialog()) return;
-      if (state.settingsOpen) {
-        state.settingsOpen = false;
-        renderModal();
-      } else if (state.detailId) {
+      if (state.detailId) {
         closeDetail();
       }
     }

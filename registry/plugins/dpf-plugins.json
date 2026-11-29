@@ -8,7 +8,7 @@
   "open_source": true,
   "homepage": "https://github.com/DISTRHO/DPF-Plugins",
   "description": "Collection of free effects and instruments built with the DPF framework.",
-  "about": "A bundle of small, focused plugins: MVerb reverb, Nekobi bass synth, ProM visualiser, Kars string synth, Dexed-style tools and more, packaged for VST3 and CLAP.\n\nEach plugin is open source and light on CPU.",
+  "about": "A bundle of small, focused plugins: MVerb reverb, Nekobi bass synth, ProM visualiser, Kars string synth and more, packaged for VST3 and CLAP.\n\nEach plugin is open source and light on CPU.",
   "tags": ["bundle", "reverb", "utility", "dpf"],
   "enabled": true,
   "source": {
